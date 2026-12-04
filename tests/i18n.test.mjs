@@ -2402,7 +2402,11 @@ test('external execution profile controls have translations in all supported lan
     ['跟随默认上限', 'Follow default ceiling'],
     ['已自定义', 'Customized'],
     ['搜索模型…', 'Search models…'],
-    ['其他档位允许完全访问，显式请求时可关闭沙箱。', 'Other profiles allow full access and can disable the sandbox when explicitly requested.']
+    ['其他档位允许完全访问，显式请求时可关闭沙箱。', 'Other profiles allow full access and can disable the sandbox when explicitly requested.'],
+    ['本机 Claude Code', 'Local Claude Code'],
+    ['Claude 默认', 'Claude default'],
+    ['开启后允许通过官方 MCP 将本地代码库读写、测试与审查任务委派给本机 Codex、Claude Code 或自定义供应商模型，默认关闭。', 'Allow delegating local repository read/write, test, and review tasks to local Codex, Claude Code, or custom provider models via official MCP; disabled by default.'],
+    ['明确请求后，本机 Claude Code 可跳过权限确认、访问本机文件和网络，并运行命令。', 'An explicit request can let local Claude Code skip permission prompts, access host files and the network, and execute host commands.']
   ];
   assert.equal(SUPPORTED_LANGUAGES.length, 13);
   for (const language of SUPPORTED_LANGUAGES) {
@@ -2414,6 +2418,7 @@ test('external execution profile controls have translations in all supported lan
       assert.ok(expected, language + ': ' + en);
       assert.equal(actual, expected);
       if (pack) assert.notEqual(actual, en, language + ': ' + en);
+      assert.doesNotMatch(expected, /[\u00b7\u2022\u2027\u30fb]/u);
     }
   }
 });

@@ -4532,8 +4532,18 @@ test('Powertools Subagents Context Ring, Context/Speed popovers, Codex terminal 
     usage: { inputTokens: 2400, outputTokens: 1100, totalTokens: 3500 }
   };
 
-  const liveStatus = { ok: true, active: [], recent: [codexWorker, warningWorker, criticalWorker, legacyWorker] };
+  const claudeWorker = {
+    sessionId: 'claude_active', backend: 'claude', status: 'running',
+    model: 'sonnet', role: 'Claude worker', providerName: 'Claude Code',
+    resumeCommand: 'claude --resume saved-session'
+  };
+  const claudeCatalog = {
+    available: true, version: '2.1.259', defaultModel: 'sonnet', defaultEffort: 'high',
+    models: ['default', 'sonnet'].map(model => ({ model, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] }))
+  };
+  const liveStatus = { ok: true, active: [claudeWorker], recent: [codexWorker, warningWorker, criticalWorker, legacyWorker] };
   const detailsById = {
+    claude_active: claudeWorker,
     sub_codex_1: codexWorker,
     sub_warn_1: warningWorker,
     sub_crit_1: criticalWorker,
@@ -4595,6 +4605,7 @@ test('Powertools Subagents Context Ring, Context/Speed popovers, Codex terminal 
           ok: true,
           enabled: true,
           codex: codexCatalog,
+          claude: claudeCatalog,
           providers: providersStore,
           activeWorkers: liveStatus.active,
           recentWorkers: liveStatus.recent
@@ -4713,6 +4724,11 @@ test('Powertools Subagents Context Ring, Context/Speed popovers, Codex terminal 
   assert.equal(ui.find(wsTree, 'agy-subws-effort'), null);
   assert.equal(ui.collectText(ui.find(wsTree, 'agy-ext-subagent-backend')).trim(), 'API');
 
+  ui.find(wsTree, 'agy-subws-side-row-claude_active').props.onClick();
+  wsTree = ui.renderSubagentWorkspace({ initialSessionId: 'sub_codex_1' });
+  assert.equal(ui.collectText(ui.find(wsTree, 'agy-ext-subagent-backend')).trim(), 'Claude Code');
+  assert.match(ui.find(wsTree, 'agy-ext-subagent-copy-resume').props['data-pt-tip'], /claude --resume saved-session/);
+
   // 3. Settings -> ExternalSubagentsSection: Dynamic Codex Catalog, exact-case models, Refresh button & per-model dynamic Reasoning Effort
   runEffects.length = 0;
   let settingsTree = ui.renderSettings();
@@ -4750,12 +4766,12 @@ test('Powertools Subagents Context Ring, Context/Speed popovers, Codex terminal 
   assert.ok(ui.find(picker, 'agy-setting-externalWorkerTarget-option-codex::fast-No-Effort'));
   assert.equal(ui.find(picker, 'agy-setting-externalWorkerTarget-option-prov-relay::gpt-6.2-astra'), null);
 
-  // Clicking Refresh icon triggers listExternalWorkers({ forceCodexCatalog: true })
+  // Clicking Refresh icon triggers listExternalWorkers({ forceCatalog: true })
   const refreshBtn = ui.find(picker, 'agy-ext-catalog-refresh');
   assert.ok(refreshBtn);
   refreshBtn.props.onClick();
   await new Promise(r => setImmediate(r));
-  assert.deepEqual({ ...listCalls.at(-1) }, { forceCodexCatalog: true });
+  assert.deepEqual({ ...listCalls.at(-1) }, { forceCatalog: true });
 
   // Pick codex::cpa/GPT-6.2-Astra -> reveals dynamic 推理强度 with ONLY its 4 declared levels!
   exactCaseOpt.props.onClick();
@@ -4777,7 +4793,29 @@ test('Powertools Subagents Context Ring, Context/Speed popovers, Codex terminal 
   ui.find(effortRow, 'agy-setting-externalCodexEffort-xhigh').props.onClick();
   assert.deepEqual({ ...changes.at(-1) }, { externalCodexEffort: 'xhigh' });
 
-  // A Codex model with no declared efforts shows only the default option.
+  // Switching Agent to Local Claude Code selects claude::default, shows Claude catalog & effort selector.
+  settingsTree = ui.renderSettings();
+  ui.find(settingsTree, 'agy-setting-externalWorkerAgent-claude').props.onClick();
+  assert.deepEqual({ ...changes.at(-1) }, { externalWorkerTarget: 'claude::default' });
+  settingsTree = ui.renderSettings();
+  ui.find(settingsTree, 'agy-setting-externalWorkerTarget').props.onClick();
+  settingsTree = ui.renderSettings();
+  const claudeGroup = ui.find(settingsTree, 'agy-ext-picker-section-claude');
+  assert.match(ui.collectText(claudeGroup), /本机 Claude Code.*2\.1\.259/);
+  assert.ok(ui.find(settingsTree, 'agy-setting-externalWorkerTarget-option-claude::sonnet'));
+  ui.find(settingsTree, 'agy-setting-externalWorkerTarget-option-claude::default').props.onClick();
+  assert.deepEqual({ ...changes.at(-1) }, { externalWorkerTarget: 'claude::default' });
+  settingsTree = ui.renderSettings();
+  assert.equal(ui.find(settingsTree, 'agy-setting-row-externalCodexEffort'), null);
+  assert.equal(ui.find(settingsTree, 'agy-setting-row-externalCodexServiceTier'), null);
+  const claudeEffort = ui.find(settingsTree, 'agy-setting-row-externalClaudeEffort');
+  assert.match(ui.collectText(claudeEffort), /推理强度.*模型默认/);
+  ui.find(claudeEffort, 'agy-setting-externalClaudeEffort-max').props.onClick();
+  assert.deepEqual({ ...changes.at(-1) }, { externalClaudeEffort: 'max' });
+
+  // Switch back to Codex and pick a model with empty supportedReasoningEfforts -> clears stale effort.
+  settingsTree = ui.renderSettings();
+  ui.find(settingsTree, 'agy-setting-externalWorkerAgent-codex').props.onClick();
   settingsTree = ui.renderSettings();
   drawer = ui.find(settingsTree, 'agy-setting-row-externalSubagentsOptions');
   ui.find(drawer, 'agy-setting-externalWorkerTarget').props.onClick();
