@@ -3889,3 +3889,38 @@ test('execution profiles inherit model options selectively and enforce the origi
   assert.equal(direct.permissionCeiling, 'workspace-exec');
   assert.equal((await launch('deep', { permission: 'full-access' })).code, 'unsupported-permission');
 });
+
+test('Direct-API worker advertises browser tools only on dual opt-in and revokes them during an active run', async t => {
+  let phase = 0;
+  const { dataDir, cwd, service } = makeDirectWorkerFixture(t, {
+    completeAgentTurnFn: async ({ tools, messages }) => {
+      phase++;
+      const browserTools = tools.filter(tool => tool.name.startsWith('browser_'));
+      if (phase === 1) {
+        assert.deepEqual(browserTools, []);
+        return { ok: true, text: 'Browser tools hidden' };
+      }
+      if (phase === 2) {
+        assert.equal(browserTools.length, 6);
+        assert.equal(tools.some(tool => tool.name === 'run_command'), false);
+        const path = join(dataDir, 'settings.json');
+        writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), externalBrowserExposeToSubagents: false }));
+        return {
+          ok: true,
+          toolCalls: [{ id: 'browser_act_1', name: 'browser_act', arguments: { action: 'click', ref: 'button' } }]
+        };
+      }
+      const result = messages.find(message => message.role === 'tool' && message.tool_call_id === 'browser_act_1');
+      assert.equal(JSON.parse(result.content).code, 'browser-disabled');
+      return { ok: true, text: 'Browser tool access revoked' };
+    }
+  });
+  const path = join(dataDir, 'settings.json');
+  const original = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...original, externalBrowserEnabled: true }));
+  assert.equal((await service.runWorker({ cwd, prompt: 'List tools' })).ok, true);
+  writeFileSync(path, JSON.stringify({ ...original, externalBrowserEnabled: true, externalBrowserExposeToSubagents: true }));
+  const optedIn = await service.runWorker({ cwd, prompt: 'Check browser access' });
+  assert.equal(optedIn.ok, true, optedIn.error);
+  assert.equal(phase, 3);
+});
